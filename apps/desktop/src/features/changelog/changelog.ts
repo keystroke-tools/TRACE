@@ -9,12 +9,12 @@ export const CURRENT_CHANGELOG: { intro: string; highlights: ChangelogHighlight[
 	intro: "A quick look at the changes that matter before you get back on track.",
 	highlights: [
 		{
-			title: "Release notes stay dismissed",
-			description: "What's changed now appears once for each installed version, even when TRACE closes before you dismiss it.",
+			title: "Records by session type",
+			description: "Race, qualifying, practice, and hotlap personal bests are now kept separate in Driving Stats.",
 		},
 		{
-			title: "More reliable server deployments",
-			description: "Self-hosted Docker builds now avoid concurrent cache corruption and use less memory during the final server link.",
+			title: "Deeper car and track stats",
+			description: "Open a car and track record to review theoretical pace, consistency, conditions, trends, and session history.",
 		},
 	],
 };
