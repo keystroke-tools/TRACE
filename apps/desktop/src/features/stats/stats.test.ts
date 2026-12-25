@@ -75,6 +75,28 @@ describe("calculateDrivingStats", () => {
 		expect(stats.combinations[0].bestLapNs).toBe(132_000_000_000);
 		expect(stats.combinations[0].lapCount).toBe(3);
 	});
+
+	it("keeps separate personal bests and histories for each session type", () => {
+		const stats = calculateDrivingStats([
+			session({ id: "race", startedAt: "2026-10-17T12:00:00Z", sessionType: "RACE", laps: [lap(1, 131)] }),
+			session({ id: "qualifying", startedAt: "2026-10-17T13:00:00Z", sessionType: "qualifying", laps: [lap(1, 128)] }),
+			session({ id: "qualify", startedAt: "2026-10-18T13:00:00Z", sessionType: "QUALIFY", laps: [lap(1, 127)] }),
+		]);
+
+		expect(stats.combinationCount).toBe(1);
+		expect(stats.combinations).toHaveLength(2);
+		expect(stats.combinations.find((combination) => combination.sessionType === "race")).toMatchObject({
+			bestLapNs: 131_000_000_000,
+			bestSessionId: "race",
+			sessionCount: 1,
+		});
+		expect(stats.combinations.find((combination) => combination.sessionType === "qualifying")).toMatchObject({
+			bestLapNs: 127_000_000_000,
+			bestSessionId: "qualify",
+			sessionCount: 2,
+		});
+		expect(stats.sessionTypes.map((item) => item.key)).toEqual(["qualifying", "race"]);
+	});
 });
 
 describe("filterStatsSessions", () => {

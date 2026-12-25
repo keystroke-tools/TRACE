@@ -20,6 +20,7 @@ export interface CombinationStat {
 	simulatorName: string;
 	track: string;
 	car: string;
+	sessionType: string;
 	sessionCount: number;
 	lapCount: number;
 	bestLapNs: number;
@@ -35,6 +36,7 @@ export interface DrivingStats {
 	drivingTimeNs: number;
 	combinationCount: number;
 	simulators: RankedDrivingItem[];
+	sessionTypes: RankedDrivingItem[];
 	tracks: RankedDrivingItem[];
 	cars: RankedDrivingItem[];
 	combinations: CombinationStat[];
@@ -55,13 +57,24 @@ function isDrivenSession(session: RecordedSessionSummary) {
 	return !source.includes("import") && !source.includes("replay");
 }
 
+export function normalizeStatsSessionType(value: string) {
+	const type = value
+		.trim()
+		.toLocaleLowerCase()
+		.replace(/[\s_-]+/g, "_");
+	if (!type) return "unknown";
+	if (type === "qualify" || type === "qualification") return "qualifying";
+	if (type === "time_attack" || type === "time_trial") return "hotlap";
+	return type;
+}
+
 export function filterStatsSessions(sessions: RecordedSessionSummary[], filters: StatsSessionFilters, nowMs = Date.now()) {
 	const cutoffDays = filters.timeRange === "all" || filters.timeRange == null ? null : Number(filters.timeRange);
 	const cutoffMs = cutoffDays == null ? null : nowMs - cutoffDays * 86_400_000;
 	return sessions.filter((session) => {
 		if (!isDrivenSession(session)) return false;
 		if (filters.simulatorId && session.simulatorId !== filters.simulatorId) return false;
-		if (filters.sessionType && session.sessionType !== filters.sessionType) return false;
+		if (filters.sessionType && normalizeStatsSessionType(session.sessionType) !== normalizeStatsSessionType(filters.sessionType)) return false;
 		if (cutoffMs != null) {
 			const startedAt = new Date(session.startedAt).getTime();
 			if (!Number.isFinite(startedAt) || startedAt < cutoffMs) return false;
@@ -132,8 +145,10 @@ export function calculateDrivingStats(allSessions: RecordedSessionSummary[]): Dr
 
 	for (const session of sessions) {
 		const completed = completedLaps(session);
-		const key = [session.simulatorId, session.track, session.car].join("\u0000");
-		const laps = paceLaps(session, sectorCounts.get(key));
+		const identityKey = [session.simulatorId, session.track, session.car].join("\u0000");
+		const sessionType = normalizeStatsSessionType(session.sessionType);
+		const key = `${identityKey}\u0000${sessionType}`;
+		const laps = paceLaps(session, sectorCounts.get(identityKey));
 		lapCount += completed.length;
 		drivingTimeNs += completed.reduce((total, lap) => total + (lap.durationNs ?? 0), 0);
 		if (laps.length === 0) continue;
@@ -146,6 +161,7 @@ export function calculateDrivingStats(allSessions: RecordedSessionSummary[]): Dr
 				simulatorName: session.simulatorName,
 				track: session.track,
 				car: session.car,
+				sessionType,
 				sessionCount: 1,
 				lapCount: completed.length,
 				bestLapNs,
@@ -172,14 +188,19 @@ export function calculateDrivingStats(allSessions: RecordedSessionSummary[]): Dr
 			...combination,
 			points: combination.points.sort((left, right) => new Date(left.startedAt).getTime() - new Date(right.startedAt).getTime()),
 		}))
-		.sort((left, right) => right.lapCount - left.lapCount || left.track.localeCompare(right.track));
+		.sort((left, right) => left.car.localeCompare(right.car) || left.track.localeCompare(right.track) || left.sessionType.localeCompare(right.sessionType));
+	const combinationCount = new Set(combinationList.map((combination) => [combination.simulatorId, combination.track, combination.car].join("\u0000"))).size;
 
 	return {
 		sessionCount: sessions.length,
 		lapCount,
 		drivingTimeNs,
-		combinationCount: combinationList.length,
+		combinationCount,
 		simulators: rank(sessions, (session) => ({ key: session.simulatorId, label: session.simulatorName })),
+		sessionTypes: rank(sessions, (session) => {
+			const type = normalizeStatsSessionType(session.sessionType);
+			return { key: type, label: type };
+		}),
 		tracks: rank(sessions, (session) => ({ key: `${session.simulatorId}\u0000${session.track}`, label: session.track, detail: session.simulatorName })),
 		cars: rank(sessions, (session) => ({ key: `${session.simulatorId}\u0000${session.car}`, label: session.car, detail: session.simulatorName })),
 		combinations: combinationList,

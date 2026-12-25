@@ -2,7 +2,14 @@ import { useEffect, useMemo, useState } from "react";
 import { PageIntro, SectionHeading } from "../../components/layout";
 import { telemetryDataSource, type RecordedSessionSummary } from "../../data-source";
 import { formatCompactSessionDate, formatLapDurationNs, formatSessionType } from "../sessions/session-components";
-import { calculateDrivingStats, filterStatsSessions, type ComboSessionPoint, type RankedDrivingItem, type StatsTimeRange } from "./stats";
+import {
+	calculateDrivingStats,
+	filterStatsSessions,
+	normalizeStatsSessionType,
+	type ComboSessionPoint,
+	type RankedDrivingItem,
+	type StatsTimeRange,
+} from "./stats";
 
 function formatDrivingTime(durationNs: number) {
 	const minutes = Math.round(durationNs / 60_000_000_000);
@@ -115,7 +122,10 @@ export function StatsPage({ onOpenSession }: { onOpenSession: (sessionId: string
 	}, []);
 
 	const allStats = useMemo(() => calculateDrivingStats(sessions ?? []), [sessions]);
-	const sessionTypes = useMemo(() => [...new Set(filterStatsSessions(sessions ?? [], {}).map((session) => session.sessionType))].sort(), [sessions]);
+	const sessionTypes = useMemo(
+		() => [...new Set(filterStatsSessions(sessions ?? [], {}).map((session) => normalizeStatsSessionType(session.sessionType)))].sort(),
+		[sessions],
+	);
 	const filteredSessions = useMemo(
 		() =>
 			filterStatsSessions(sessions ?? [], {
@@ -139,7 +149,7 @@ export function StatsPage({ onOpenSession }: { onOpenSession: (sessionId: string
 				index="03"
 				eyebrow="DRIVING STATS"
 				title="Your time behind the wheel"
-				description="Explore where you drive most, your quickest car and track combinations, and how your pace changes from one session to the next."
+				description="Explore where you drive most, compare race and qualifying records for each car and track, and see how your pace changes over time."
 			/>
 
 			{error && <div className="mt-6 border border-trace-danger bg-[#2a1715] px-4 py-3 text-[13px] text-[#ffb4aa]">Could not load stats: {error}</div>}
@@ -239,7 +249,7 @@ export function StatsPage({ onOpenSession }: { onOpenSession: (sessionId: string
 
 					<div className="mt-9">
 						<SectionHeading index="01">MOST DRIVEN</SectionHeading>
-						<div className="mt-3 grid grid-cols-3 gap-4 max-[1050px]:grid-cols-1">
+						<div className="mt-3 grid grid-cols-4 gap-4 max-[1250px]:grid-cols-2 max-[760px]:grid-cols-1">
 							<Ranking
 								title="SIMULATORS"
 								items={stats.simulators}
@@ -248,6 +258,12 @@ export function StatsPage({ onOpenSession }: { onOpenSession: (sessionId: string
 									setSimulatorId(item.key);
 									setFocus(null);
 								}}
+							/>
+							<Ranking
+								title="SESSION TYPES"
+								items={stats.sessionTypes.map((item) => ({ ...item, label: formatSessionType(item.label) }))}
+								selectedKey={sessionType || undefined}
+								onSelect={(item) => setSessionType(item.key)}
 							/>
 							<Ranking
 								title="CARS"
@@ -271,11 +287,11 @@ export function StatsPage({ onOpenSession }: { onOpenSession: (sessionId: string
 					</div>
 
 					<div className="mt-9">
-						<SectionHeading index="02">FASTEST LAPS BY CAR / TRACK</SectionHeading>
+						<SectionHeading index="02">FASTEST LAPS BY CAR / TRACK / SESSION</SectionHeading>
 						<div className="mt-3 overflow-hidden border border-trace-divider bg-trace-surface">
 							<div className="grid grid-cols-[minmax(180px,1.1fr)_minmax(170px,1fr)_120px_150px_110px] gap-5 border-b border-trace-divider px-4 py-3 text-[11px] font-extrabold tracking-[.1em] text-trace-dim">
 								<span>CAR / SIM</span>
-								<span>TRACK</span>
+								<span>TRACK / SESSION</span>
 								<span>BEST LAP</span>
 								<span>SET</span>
 								<span className="text-right">HISTORY</span>
@@ -292,7 +308,12 @@ export function StatsPage({ onOpenSession }: { onOpenSession: (sessionId: string
 											<strong className="block truncate text-[13px]">{combination.car}</strong>
 											<span className="mt-0.5 block truncate text-[11px] text-trace-muted">{combination.simulatorName}</span>
 										</span>
-										<span className="truncate text-[13px] text-trace-soft">{combination.track}</span>
+										<span className="min-w-0">
+											<span className="block truncate text-[13px] text-trace-soft">{combination.track}</span>
+											<span className="mt-0.5 block text-[10px] font-extrabold tracking-[.08em] text-trace-muted">
+												{formatSessionType(combination.sessionType)}
+											</span>
+										</span>
 										<strong className="font-mono text-[14px] text-trace-purple">{formatLapDurationNs(combination.bestLapNs)}</strong>
 										<span className="text-[11px] text-trace-muted">{formatCompactSessionDate(combination.bestStartedAt)}</span>
 										<span className="text-right font-mono text-[11px] text-trace-muted">
@@ -337,7 +358,8 @@ export function StatsPage({ onOpenSession }: { onOpenSession: (sessionId: string
 												{combination.car} · {combination.track}
 											</strong>
 											<span className="mt-0.5 block text-[11px] text-trace-muted">
-												{combination.simulatorName} · {combination.points.length} sessions
+												{combination.simulatorName} · {formatSessionType(combination.sessionType)} · {combination.points.length}{" "}
+												sessions
 											</span>
 										</span>
 										<span className="font-mono text-[13px] text-trace-soft">{formatLapDurationNs(first.bestLapNs)}</span>
