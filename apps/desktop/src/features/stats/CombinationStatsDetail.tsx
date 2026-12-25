@@ -73,7 +73,7 @@ export function CombinationStatsDetail({
 	identity: CombinationStatsIdentity;
 	sessions: RecordedSessionSummary[];
 	onBack: () => void;
-	onOpenSession: (sessionId: string) => void;
+	onOpenSession: (session: RecordedSessionSummary) => void;
 }) {
 	const matchingSessions = useMemo(
 		() => sessions.filter((session) => session.simulatorId === identity.simulatorId && session.car === identity.car && session.track === identity.track),
@@ -83,6 +83,7 @@ export function CombinationStatsDetail({
 	const sessionsById = useMemo(() => new Map(matchingSessions.map((session) => [session.id, session])), [matchingSessions]);
 	const history = records
 		.flatMap((record) => record.points.map((point) => ({ ...point, record, session: sessionsById.get(point.sessionId) })))
+		.filter((entry): entry is typeof entry & { session: RecordedSessionSummary } => entry.session != null)
 		.sort((left, right) => new Date(right.startedAt).getTime() - new Date(left.startedAt).getTime());
 
 	return (
@@ -143,7 +144,8 @@ export function CombinationStatsDetail({
 									</div>
 									<button
 										type="button"
-										onClick={() => onOpenSession(record.bestSessionId)}
+										onClick={() => bestSession && onOpenSession(bestSession)}
+										disabled={!bestSession}
 										className="mt-3 border border-trace-divider px-3 py-2 text-[10px] font-extrabold tracking-[.08em] text-trace-soft hover:border-trace-purple hover:text-white"
 									>
 										OPEN PB SESSION →
@@ -168,7 +170,7 @@ export function CombinationStatsDetail({
 							<button
 								key={entry.sessionId}
 								type="button"
-								onClick={() => onOpenSession(entry.sessionId)}
+								onClick={() => onOpenSession(entry.session)}
 								className="grid w-full grid-cols-[minmax(170px,1fr)_140px_130px] items-center gap-4 px-4 py-3 text-left hover:bg-trace-raised"
 							>
 								<span className="min-w-0">

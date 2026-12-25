@@ -99,7 +99,7 @@ function Trend({ points }: { points: ComboSessionPoint[] }) {
 
 type RankingFocus = { kind: "car" | "track"; key: string; label: string };
 
-export function StatsPage({ onOpenSession }: { onOpenSession: (sessionId: string) => void }) {
+export function StatsPage({ onOpenSession }: { onOpenSession: (session: RecordedSessionSummary) => void }) {
 	const [sessions, setSessions] = useState<RecordedSessionSummary[] | null>(null);
 	const [error, setError] = useState<string | null>(null);
 	const [simulatorId, setSimulatorId] = useState("");
@@ -144,6 +144,10 @@ export function StatsPage({ onOpenSession }: { onOpenSession: (sessionId: string
 	const improving = stats.combinations
 		.filter((combination) => combination.points.length > 1)
 		.sort((left, right) => right.points.length - left.points.length || right.lapCount - left.lapCount);
+	function openSession(sessionId: string) {
+		const session = sessions?.find((candidate) => candidate.id === sessionId);
+		if (session) onOpenSession(session);
+	}
 	if (selectedCombination) {
 		return (
 			<CombinationStatsDetail
@@ -369,7 +373,7 @@ export function StatsPage({ onOpenSession }: { onOpenSession: (sessionId: string
 									<button
 										key={combination.key}
 										type="button"
-										onClick={() => onOpenSession(latest.sessionId)}
+										onClick={() => openSession(latest.sessionId)}
 										className="grid w-full grid-cols-[minmax(230px,1fr)_110px_110px_105px_110px_140px] items-center gap-4 border-b border-trace-divider px-4 py-3 text-left last:border-b-0 hover:bg-trace-raised"
 									>
 										<span className="min-w-0">

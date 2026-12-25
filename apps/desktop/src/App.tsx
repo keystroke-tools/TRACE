@@ -474,8 +474,9 @@ export function App() {
 				)}
 				{section === "STATS" && (
 					<StatsPage
-						onOpenSession={(sessionId) => {
-							setOpenSessionId(sessionId);
+						onOpenSession={(session) => {
+							setSessions((current) => (current.some((candidate) => candidate.id === session.id) ? current : [session, ...current]));
+							setOpenSessionId(session.id);
 							setOpenLapIndex(null);
 							setSection("SESSIONS");
 						}}
