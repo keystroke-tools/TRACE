@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { PageIntro, SectionHeading } from "../../components/layout";
 import { telemetryDataSource, type RecordedSessionSummary } from "../../data-source";
 import { formatCompactSessionDate, formatLapDurationNs, formatSessionType } from "../sessions/session-components";
+import { CombinationStatsDetail, type CombinationStatsIdentity } from "./CombinationStatsDetail";
 import {
 	calculateDrivingStats,
 	filterStatsSessions,
@@ -105,6 +106,7 @@ export function StatsPage({ onOpenSession }: { onOpenSession: (sessionId: string
 	const [sessionType, setSessionType] = useState("");
 	const [timeRange, setTimeRange] = useState<StatsTimeRange>("all");
 	const [focus, setFocus] = useState<RankingFocus | null>(null);
+	const [selectedCombination, setSelectedCombination] = useState<CombinationStatsIdentity | null>(null);
 
 	useEffect(() => {
 		let active = true;
@@ -142,6 +144,16 @@ export function StatsPage({ onOpenSession }: { onOpenSession: (sessionId: string
 	const improving = stats.combinations
 		.filter((combination) => combination.points.length > 1)
 		.sort((left, right) => right.points.length - left.points.length || right.lapCount - left.lapCount);
+	if (selectedCombination) {
+		return (
+			<CombinationStatsDetail
+				identity={selectedCombination}
+				sessions={filteredSessions}
+				onBack={() => setSelectedCombination(null)}
+				onOpenSession={onOpenSession}
+			/>
+		);
+	}
 
 	return (
 		<div className="mx-auto w-full max-w-[1500px] pb-16">
@@ -301,7 +313,14 @@ export function StatsPage({ onOpenSession }: { onOpenSession: (sessionId: string
 									<button
 										key={combination.key}
 										type="button"
-										onClick={() => onOpenSession(combination.bestSessionId)}
+										onClick={() =>
+											setSelectedCombination({
+												simulatorId: combination.simulatorId,
+												simulatorName: combination.simulatorName,
+												car: combination.car,
+												track: combination.track,
+											})
+										}
 										className="grid w-full grid-cols-[minmax(180px,1.1fr)_minmax(170px,1fr)_120px_150px_110px] items-center gap-5 px-4 py-3 text-left hover:bg-trace-raised"
 									>
 										<span className="min-w-0">

@@ -97,6 +97,37 @@ describe("calculateDrivingStats", () => {
 		});
 		expect(stats.sessionTypes.map((item) => item.key)).toEqual(["qualifying", "race"]);
 	});
+
+	it("derives median pace, consistency, valid rate inputs, and theoretical best", () => {
+		const stats = calculateDrivingStats([
+			session({
+				id: "qualifying",
+				startedAt: "2026-10-17T13:00:00Z",
+				sessionType: "qualifying",
+				laps: [
+					{
+						...lap(1, 100),
+						sectors: [30, 30, 40].map((seconds, index) => ({ index: index + 1, time: `0:${seconds}`, durationNs: seconds * 1_000_000_000 })),
+					},
+					{
+						...lap(2, 99),
+						sectors: [29, 31, 39].map((seconds, index) => ({ index: index + 1, time: `0:${seconds}`, durationNs: seconds * 1_000_000_000 })),
+					},
+					{
+						...lap(3, 90, "invalid"),
+						sectors: [28, 29, 33].map((seconds, index) => ({ index: index + 1, time: `0:${seconds}`, durationNs: seconds * 1_000_000_000 })),
+					},
+				],
+			}),
+		]);
+		const record = stats.combinations[0];
+
+		expect(record.validLapCount).toBe(2);
+		expect(record.lapCount).toBe(3);
+		expect(record.medianLapNs).toBe(99_500_000_000);
+		expect(record.consistencyNs).toBe(500_000_000);
+		expect(record.theoreticalBestNs).toBe(98_000_000_000);
+	});
 });
 
 describe("filterStatsSessions", () => {

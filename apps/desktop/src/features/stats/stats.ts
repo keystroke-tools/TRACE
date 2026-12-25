@@ -23,7 +23,11 @@ export interface CombinationStat {
 	sessionType: string;
 	sessionCount: number;
 	lapCount: number;
+	validLapCount: number;
 	bestLapNs: number;
+	medianLapNs: number;
+	consistencyNs?: number;
+	theoreticalBestNs?: number;
 	bestSessionId: string;
 	bestStartedAt: string;
 	bestDriver?: string | null;
@@ -139,7 +143,7 @@ function rank(
 export function calculateDrivingStats(allSessions: RecordedSessionSummary[]): DrivingStats {
 	const sessions = allSessions.filter(isDrivenSession);
 	const sectorCounts = expectedSectorCounts(sessions);
-	const combinations = new Map<string, CombinationStat>();
+	const combinations = new Map<string, CombinationStat & { paceLapDurationsNs: number[]; bestSectorDurationsNs: Map<number, number> }>();
 	let lapCount = 0;
 	let drivingTimeNs = 0;
 
@@ -153,8 +157,16 @@ export function calculateDrivingStats(allSessions: RecordedSessionSummary[]): Dr
 		drivingTimeNs += completed.reduce((total, lap) => total + (lap.durationNs ?? 0), 0);
 		if (laps.length === 0) continue;
 		const bestLapNs = Math.min(...laps.map((lap) => lap.durationNs as number));
+		const paceLapDurationsNs = laps.map((lap) => lap.durationNs as number);
 		const current = combinations.get(key);
 		if (!current) {
+			const bestSectorDurationsNs = new Map<number, number>();
+			for (const lap of laps) {
+				for (const sector of lap.sectors) {
+					if (sector.durationNs <= 0) continue;
+					bestSectorDurationsNs.set(sector.index, Math.min(bestSectorDurationsNs.get(sector.index) ?? Number.POSITIVE_INFINITY, sector.durationNs));
+				}
+			}
 			combinations.set(key, {
 				key,
 				simulatorId: session.simulatorId,
@@ -164,16 +176,31 @@ export function calculateDrivingStats(allSessions: RecordedSessionSummary[]): Dr
 				sessionType,
 				sessionCount: 1,
 				lapCount: completed.length,
+				validLapCount: laps.length,
 				bestLapNs,
+				medianLapNs: bestLapNs,
 				bestSessionId: session.id,
 				bestStartedAt: session.startedAt,
 				bestDriver: session.driver,
 				points: [{ sessionId: session.id, startedAt: session.startedAt, bestLapNs }],
+				paceLapDurationsNs,
+				bestSectorDurationsNs,
 			});
 			continue;
 		}
 		current.sessionCount += 1;
 		current.lapCount += completed.length;
+		current.validLapCount += laps.length;
+		current.paceLapDurationsNs.push(...paceLapDurationsNs);
+		for (const lap of laps) {
+			for (const sector of lap.sectors) {
+				if (sector.durationNs <= 0) continue;
+				current.bestSectorDurationsNs.set(
+					sector.index,
+					Math.min(current.bestSectorDurationsNs.get(sector.index) ?? Number.POSITIVE_INFINITY, sector.durationNs),
+				);
+			}
+		}
 		current.points.push({ sessionId: session.id, startedAt: session.startedAt, bestLapNs });
 		if (bestLapNs < current.bestLapNs) {
 			current.bestLapNs = bestLapNs;
@@ -184,10 +211,27 @@ export function calculateDrivingStats(allSessions: RecordedSessionSummary[]): Dr
 	}
 
 	const combinationList = [...combinations.values()]
-		.map((combination) => ({
-			...combination,
-			points: combination.points.sort((left, right) => new Date(left.startedAt).getTime() - new Date(right.startedAt).getTime()),
-		}))
+		.map((combination): CombinationStat => {
+			const sortedDurations = [...combination.paceLapDurationsNs].sort((left, right) => left - right);
+			const middle = Math.floor(sortedDurations.length / 2);
+			const medianLapNs =
+				sortedDurations.length % 2 === 0 ? ((sortedDurations[middle - 1] ?? 0) + (sortedDurations[middle] ?? 0)) / 2 : (sortedDurations[middle] ?? 0);
+			const meanLapNs = sortedDurations.reduce((total, duration) => total + duration, 0) / sortedDurations.length;
+			const variance = sortedDurations.reduce((total, duration) => total + (duration - meanLapNs) ** 2, 0) / sortedDurations.length;
+			const expectedSectors = sectorCounts.get([combination.simulatorId, combination.track, combination.car].join("\u0000"));
+			const theoreticalBestNs =
+				expectedSectors != null && combination.bestSectorDurationsNs.size === expectedSectors
+					? [...combination.bestSectorDurationsNs.values()].reduce((total, duration) => total + duration, 0)
+					: undefined;
+			const { paceLapDurationsNs: _durations, bestSectorDurationsNs: _sectors, ...stat } = combination;
+			return {
+				...stat,
+				medianLapNs,
+				consistencyNs: sortedDurations.length > 1 ? Math.sqrt(variance) : undefined,
+				theoreticalBestNs,
+				points: combination.points.sort((left, right) => new Date(left.startedAt).getTime() - new Date(right.startedAt).getTime()),
+			};
+		})
 		.sort((left, right) => left.car.localeCompare(right.car) || left.track.localeCompare(right.track) || left.sessionType.localeCompare(right.sessionType));
 	const combinationCount = new Set(combinationList.map((combination) => [combination.simulatorId, combination.track, combination.car].join("\u0000"))).size;
 
